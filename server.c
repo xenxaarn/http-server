@@ -63,7 +63,21 @@ int main(void) {
     setsockopt(new_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
 
     char buffer[2048];
-    ssize_t bytes_received = recv(new_fd, buffer, sizeof buffer - 1, 0);
+    ssize_t bytes_received = 0;
+    for (;;) {
+      ssize_t r = recv(new_fd, buffer + bytes_received,
+                       sizeof buffer - 1 - (size_t)bytes_received, 0);
+      if (r < 0) {
+        if (errno == EINTR) continue;
+        if (bytes_received == 0) bytes_received = -1;
+        break;
+      }
+      if (r == 0) break;
+      bytes_received += r;
+      buffer[bytes_received] = 0;
+      if (strstr(buffer, "\r\n\r\n") ||
+          (size_t)bytes_received >= sizeof buffer - 1) break;
+    }
 
     if (bytes_received > 0) {
       buffer[bytes_received] = '\0';
